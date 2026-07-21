@@ -1,0 +1,27 @@
+/* Flight Console design tokens — the single source of truth for color,
+   type and shape. Every component references these via CSS variables or the
+   Tailwind theme that maps to them. */
+:root {
+  /* Surfaces & text */
+  --canvas: #f3f5f8;
+  --surface: #ffffff;
+  --ink: #0b1526;
+  --ink-soft: #5b6b7f;
+  --line: #e1e6ec;
+
+  /* Accent (aviation orange) */
+  --accent: #e8590c;
+  --accent-soft: #fdeee3;
+
+  /* Data / status */
+  --ok: #12885a;
+  --warn: #d97706;
+  --bad: #dc2626;
+  --info: #2563eb;
+
+  /* Shape */
+  --radius-card: 12px;
+  --radius-input: 8px;
+  --radius-bubble: 14px;
+  --shadow-subtle: 0 1px 2px rgb(11 21 38 / 6%);
+}
