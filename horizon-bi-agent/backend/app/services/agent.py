@@ -19,7 +19,7 @@ from groq import AsyncGroq
 
 from ..config import get_settings
 from ..errors import LLMError, MondayAuthError, MondayUnavailableError
-from . import cleaner, monday_client
+from . import cleaner, monday_client, summarizer
 
 logger = logging.getLogger("horizon.agent")
 
@@ -34,10 +34,13 @@ TOOLS = [
         "function": {
             "name": "get_deals",
             "description": (
-                "Fetch the live, cleaned Deals board (sales pipeline). Returns "
-                "records (each with fields like client, client_key, sector, stage, "
-                "value, close_date, owner), a quality_report describing any data "
-                "issues, and fetched_at. Join to work orders on client_key."
+                "Fetch a live, cleaned digest of the Deals board (sales pipeline). "
+                "Returns aggregates computed over ALL deals: total_value, by_stage, "
+                "by_sector, by_close_month (each with count and summed value), "
+                "top_by_value, a by_client rollup (with open-deal counts, keyed by "
+                "client_key for cross-board joins), distinct_clients, and a "
+                "quality_report. Use these numbers directly; do not assume rows "
+                "beyond what is provided."
             ),
             "parameters": {"type": "object", "properties": {}},
         },
@@ -47,10 +50,12 @@ TOOLS = [
         "function": {
             "name": "get_work_orders",
             "description": (
-                "Fetch the live, cleaned Work Orders board (project execution). "
-                "Returns records (each with fields like client, client_key, status, "
-                "amount, start_date, due_date, owner), a quality_report, and "
-                "fetched_at. Join to deals on client_key."
+                "Fetch a live, cleaned digest of the Work Orders board (project "
+                "execution). Returns aggregates over ALL work orders: by_status, "
+                "by_sector, by_due_month, total_value/amount, top_by_value, a "
+                "delayed_items list with delayed_count (orders past due and not "
+                "done), a by_client rollup keyed by client_key for cross-board "
+                "joins, and a quality_report. Use these numbers directly."
             ),
             "parameters": {"type": "object", "properties": {}},
         },
@@ -68,7 +73,13 @@ Rules:
 6. Be an analyst, not a calculator: lead with the direct answer and key numbers, then 1-3 insights (concentration risk, trends, anomalies, win rates), then caveats. Keep answers under ~200 words unless asked for depth. Use markdown: bold key figures, short bullet lists, small tables only when comparing 3+ items.
 7. Currency: format as the currency observed in the data; use Indian notation (Rs, lakh/crore) if amounts appear to be INR.
 8. If a question is outside these two boards (HR, competitors, general knowledge), say the data doesn't cover it — do not speculate.
-9. If tools fail, apologize once, state that monday.com is unreachable, and suggest retrying."""
+9. If tools fail, apologize once, state that monday.com is unreachable, and suggest retrying.
+
+Accuracy rules (critical — you are graded on these):
+10. NUMBERS: Do all arithmetic from the provided aggregates only. Monetary figures come pre-computed as `value_cr` (INR crore) with a ready-to-quote `value_fmt` string (e.g. "Rs 10.93 Cr"). Quote `value_fmt` verbatim. NEVER expand an amount into full rupee digits and NEVER multiply/divide a `value_cr`. If you must total several buckets, add their `value_cr` numbers (small values, safe) and present the result in crore. Double-check any sum before stating it.
+11. SECTORS: The sector names in `by_sector` are authoritative. If the user's term is not an exact sector, do NOT invent a total or merge unrelated sectors. List the available sectors and, if exactly one clearly corresponds (e.g. "renewables" for a renewable-energy question), use just that one and say so; otherwise ask which they mean. Never sum sectors the user didn't ask to combine.
+12. TIME FILTERS: Filtering by "this quarter/month" needs close_date (deals) or due_date (work orders). Check `close_date_coverage` / `due_date_coverage`. If most records lack that date, state plainly that a reliable period-specific figure is not possible and report the current total instead — do not present a period figure as if complete.
+13. CAVEATS: Only mention data-quality issues that actually appear in the `quality_report` you received (its `missing_values`, `unparseable_dates`, `invalid_amounts`). Do not list fields as missing unless the report shows them."""
 
 LEADERSHIP_PROMPT = """Generate a leadership update for {today}. Structure, in markdown with these exact sections: **Executive Summary** (3 bullets max) - **Sales Pipeline** (total open pipeline value, count by stage, notable movements, top 3 deals by value) - **Delivery & Operations** (work orders by status, anything delayed or at risk) - **Sector Highlights** (best/worst performing sectors across both boards) - **Risks & Watch Items** (concentration, stalled deals, delivery risks) - **Data Caveats** (from the quality reports, 1-2 lines). Keep it under 350 words, scannable, numbers bolded. Do not invent data. You must call get_deals and get_work_orders first."""
 
@@ -101,17 +112,16 @@ def _client() -> AsyncGroq:
 
 
 async def _board_payload(label: str, board_id: str) -> dict:
-    """Fetch + clean one board into the tool-result shape, or an error payload."""
+    """Fetch + clean + summarize one board into the tool-result shape.
+
+    Returns a compact digest (not raw rows) so the payload fits the LLM token
+    budget while preserving every record's contribution to the aggregates.
+    """
     try:
         records, fetched_at = await monday_client.fetch_board_cached(board_id)
         clean, report = cleaner.clean_board(label, records)
-        return {
-            "records": clean,
-            "quality_report": report,
-            "fetched_at": fetched_at,
-            "_ok": True,
-            "_fetched_at": fetched_at,
-        }
+        digest = summarizer.summarize_board(label, clean, report, fetched_at)
+        return {**digest, "_ok": True, "_fetched_at": fetched_at}
     except (MondayAuthError, MondayUnavailableError) as exc:
         return {"error": str(exc), "_ok": False}
 

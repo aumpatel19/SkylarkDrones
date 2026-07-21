@@ -24,7 +24,8 @@ generate a ready-to-send Leadership Update on demand.
                  │  /api/chat  /api/status    │
                  │  /api/leadership-update    │
                  │                            │
-                 │  agent.py  ── tool loop ──▶│──▶ Groq API (llama-3.3-70b-versatile)
+                 │  agent.py  ── tool loop ──▶│──▶ Groq API (openai/gpt-oss-120b)
+                 │  summarizer.py (digests)   │
                  │  cleaner.py  (resilience)  │
                  │  monday_client.py          │──▶ monday.com GraphQL v2
                  │    • cursor pagination     │      (read-only, API-token auth)
@@ -102,7 +103,7 @@ npm run dev                     # http://localhost:5173
 | `MONDAY_DEALS_BOARD_ID` | yes | Board ID for Deals |
 | `MONDAY_WORK_ORDERS_BOARD_ID` | yes | Board ID for Work Orders |
 | `GROQ_API_KEY` | yes | Groq API key (console.groq.com/keys) |
-| `GROQ_MODEL` | no | Defaults to `llama-3.3-70b-versatile` |
+| `GROQ_MODEL` | no | Defaults to `openai/gpt-oss-120b` |
 | `ALLOWED_ORIGINS` | yes (prod) | Comma-separated CORS origins (your Vercel URL) |
 | `CACHE_TTL_SECONDS` | no | Board cache TTL; default `300` |
 

@@ -43,11 +43,19 @@ recorded here.
   TTL cache balances freshness against monday.com rate limits and Render cold
   starts. The cost is that horizontal scaling would give each instance its own
   cache; documented as a scaling path rather than solved prematurely.
-- **In-context analysis over a code-execution sandbox.** The datasets are small
-  (tens–low-hundreds of rows), so returning cleaned records to the model and
-  letting it compute is reliable and far simpler than a sandbox. For large
-  boards the path forward is GraphQL `query_params` pushdown filtering plus a
-  code tool (noted below).
+- **Server-side digests over raw rows in-context.** The real boards are larger
+  than the brief assumed (346 deals, 176 work orders) and Groq's free tier caps
+  a request at 12k tokens/min — dumping raw rows was ~41k tokens (HTTP 413). So
+  `summarizer.py` computes a compact per-board digest (breakdowns by
+  stage/status/sector/month, top items, delayed orders, per-client rollup,
+  win-rate by sector) that fits in ~2k tokens/board while reflecting every
+  record. Key figures — totals, per-sector sums, win rates — are computed in
+  Python and passed as pre-formatted `Rs X Cr` strings, so the model quotes
+  rather than does error-prone arithmetic or currency grouping. Date-coverage
+  hints (e.g. "26/346 deals have a close date") let it refuse unreliable
+  period filters honestly. This directly raised answer accuracy.
+- **LLM = Groq `openai/gpt-oss-120b`.** Chosen over Llama-3.3-70b for stronger
+  instruction-following and arithmetic on the digests; swappable via `GROQ_MODEL`.
 - **Hand-rolled tool loop, no agent framework.** A ~6-round `tool_use` loop is
   small enough to read line-by-line and keeps control over error handling and
   the data-honesty rules — exactly what the interview walkthrough needs.

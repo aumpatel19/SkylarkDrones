@@ -54,19 +54,52 @@ query ($boardId: [ID!], $cursor: String) {
 }
 """
 
-# Canonical role -> synonyms. A column title is mapped to the role whose best
-# synonym match scores highest (and >= FUZZY_THRESHOLD).
+# Keyword rules, evaluated in this order (earlier roles win a shared column).
+# Each rule: role -> (include keywords, exclude keywords). A column maps to the
+# first role where some include keyword is a substring of the lowered title and
+# no exclude keyword is. When several columns match a role, the shortest title
+# wins (the most canonical, least-qualified one). Real boards have many
+# near-duplicate money/status columns, so excludes are what keep us off the
+# wrong one (e.g. "Amount Receivable" / "Billed Value (Incl of GST)").
+ROLE_RULES: list[tuple[str, list[str], list[str]]] = [
+    ("value", ["deal value", "deal size", "deal worth"], ["receivable", "collected"]),
+    (
+        "amount",
+        ["amount in rupees", "amount", "order value", "invoice amount", "contract value"],
+        ["receivable", "collected", "balance", "quantity", "to be billed", "incl of gst"],
+    ),
+    ("close_date", ["close date", "closing date", "won date"], ["tentative"]),
+    ("start_date", ["start date", "kickoff", "commencement"], []),
+    (
+        "due_date",
+        ["due date", "delivery date", "end date", "deadline", "completion date", "target date"],
+        ["invoice", "collection", "po/loi", "po / loi"],
+    ),
+    ("stage", ["deal stage", "pipeline stage", "sales stage", "funnel stage", "stage"], []),
+    (
+        "status",
+        ["execution status", "deal status", "order status", "project status",
+         "delivery status", "status"],
+        ["invoice", "billing", "collection", "document", "ar priority", "billed"],
+    ),
+    ("sector", ["sector", "industry", "vertical", "segment"], []),
+    ("client", ["client", "customer", "account name", "company name", "account code"], []),
+    ("owner", ["owner", "account manager", "sales rep", "kam", "bd personnel", "assignee"], []),
+]
+
+# Fuzzy fallback synonyms — used only for roles the keyword rules didn't fill,
+# preserving dynamic mapping for boards whose titles the rules don't anticipate.
 ROLE_SYNONYMS: dict[str, list[str]] = {
-    "value": ["value", "deal value", "deal size", "deal amount", "worth", "contract value"],
-    "amount": ["amount", "invoice amount", "billed amount", "order value", "cost", "wo amount"],
-    "close_date": ["close date", "closing date", "expected close", "won date", "close"],
-    "start_date": ["start date", "kickoff", "commencement", "start"],
-    "due_date": ["due date", "deadline", "delivery date", "target date", "completion date", "due"],
+    "value": ["value", "deal value", "deal size", "worth", "contract value"],
+    "amount": ["amount", "invoice amount", "order value", "cost"],
+    "close_date": ["close date", "closing date", "expected close", "won date"],
+    "start_date": ["start date", "kickoff", "commencement"],
+    "due_date": ["due date", "deadline", "delivery date", "target date", "completion date"],
     "sector": ["sector", "industry", "vertical", "domain", "segment"],
     "stage": ["stage", "deal stage", "pipeline stage", "phase"],
-    "status": ["status", "state", "order status", "wo status", "progress"],
-    "client": ["client", "company", "account", "customer", "organisation", "organization", "client name"],
-    "owner": ["owner", "assignee", "rep", "sales rep", "account manager", "responsible"],
+    "status": ["status", "state", "order status", "progress"],
+    "client": ["client", "company", "account", "customer", "organization", "client name"],
+    "owner": ["owner", "assignee", "rep", "sales rep", "account manager"],
 }
 
 # ---------------------------------------------------------------------------
@@ -93,36 +126,53 @@ def _snake(title: str) -> str:
 
 
 def map_columns_to_roles(columns: list[dict[str, Any]]) -> dict[str, str]:
-    """Map snake_cased column title -> canonical role via fuzzy matching.
+    """Map snake_cased column title -> canonical role.
 
-    Only the highest-scoring column wins a given role; other columns keep their
-    snake title (they remain available as extra fields). Unmapped columns are
-    logged for observability.
+    Two passes: (1) keyword include/exclude rules in priority order, shortest
+    matching title winning each role; (2) a rapidfuzz fallback (>= threshold) for
+    any role the rules left unfilled. Column names are never hardcoded — matching
+    is on keywords/synonyms — and unmatched columns are kept as extras and logged.
     """
-    # score every (column, role) pair
-    best_for_role: dict[str, tuple[float, str]] = {}  # role -> (score, snake_title)
-    assigned: dict[str, str] = {}  # snake_title -> role
-
-    scored: list[tuple[float, str, str]] = []  # (score, snake_title, role)
+    lower_by_snake: dict[str, str] = {}
     for col in columns:
-        title = col.get("title", "")
-        snake = _snake(title)
-        norm = title.strip().lower()
-        for role, synonyms in ROLE_SYNONYMS.items():
-            score = max(fuzz.ratio(norm, syn) for syn in synonyms)
-            if score >= FUZZY_THRESHOLD:
-                scored.append((score, snake, role))
+        snake = _snake(col.get("title", ""))
+        lower_by_snake.setdefault(snake, (col.get("title", "") or "").lower())
 
-    # greedily assign highest scores first, one column per role, one role per column
-    for score, snake, role in sorted(scored, key=lambda x: x[0], reverse=True):
-        if role in best_for_role or snake in assigned:
+    assigned: dict[str, str] = {}  # snake_title -> role
+    used: set[str] = set()
+
+    # Pass 1 — keyword rules.
+    for role, includes, excludes in ROLE_RULES:
+        candidates = [
+            snake
+            for snake, low in lower_by_snake.items()
+            if snake not in used
+            and not any(x in low for x in excludes)
+            and any(inc in low for inc in includes)
+        ]
+        if candidates:
+            best = min(candidates, key=lambda s: len(lower_by_snake[s]))
+            assigned[best] = role
+            used.add(best)
+
+    # Pass 2 — fuzzy fallback for still-unfilled roles.
+    filled = set(assigned.values())
+    for snake, low in lower_by_snake.items():
+        if snake in used:
             continue
-        best_for_role[role] = (score, snake)
-        assigned[snake] = role
+        best_role, best_score = None, 0.0
+        for role, synonyms in ROLE_SYNONYMS.items():
+            if role in filled:
+                continue
+            score = max(fuzz.ratio(low, syn) for syn in synonyms)
+            if score > best_score:
+                best_role, best_score = role, score
+        if best_role and best_score >= FUZZY_THRESHOLD:
+            assigned[snake] = best_role
+            used.add(snake)
+            filled.add(best_role)
 
-    unmapped = [
-        _snake(c.get("title", "")) for c in columns if _snake(c.get("title", "")) not in assigned
-    ]
+    unmapped = [s for s in lower_by_snake if s not in used]
     if unmapped:
         logger.info("Unmapped columns kept as extras: %s", unmapped)
     return assigned  # snake_title -> role
