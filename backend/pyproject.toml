@@ -1,3 +1,22 @@
+[project]
+name = "horizon-bi-agent"
+version = "1.0.0"
+description = "Horizon — monday.com Business Intelligence agent (FastAPI backend)."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.115.6",
+    "pydantic==2.10.4",
+    "pydantic-settings==2.7.1",
+    "httpx==0.28.1",
+    "groq==0.15.0",
+    "python-dateutil==2.9.0.post0",
+    "rapidfuzz==3.11.0",
+]
+
+[tool.uv]
+# Not an installable package — just resolve/install the dependencies above.
+package = false
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
