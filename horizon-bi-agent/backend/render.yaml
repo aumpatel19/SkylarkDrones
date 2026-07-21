@@ -17,8 +17,10 @@ services:
         sync: false
       - key: MONDAY_WORK_ORDERS_BOARD_ID
         sync: false
-      - key: ANTHROPIC_API_KEY
+      - key: GROQ_API_KEY
         sync: false
+      - key: GROQ_MODEL
+        value: "llama-3.3-70b-versatile"
       - key: ALLOWED_ORIGINS
         sync: false
       - key: CACHE_TTL_SECONDS

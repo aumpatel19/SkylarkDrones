@@ -23,9 +23,9 @@ class Settings(BaseSettings):
     monday_deals_board_id: str = ""
     monday_work_orders_board_id: str = ""
 
-    # Anthropic
-    anthropic_api_key: str = ""
-    anthropic_model: str = "claude-sonnet-4-6"
+    # Groq (OpenAI-compatible LLM API)
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
 
     # CORS (comma-separated in env)
     allowed_origins: str = "http://localhost:5173"
@@ -46,8 +46,8 @@ class Settings(BaseSettings):
         )
 
     @property
-    def anthropic_configured(self) -> bool:
-        return bool(self.anthropic_api_key)
+    def llm_configured(self) -> bool:
+        return bool(self.groq_api_key)
 
 
 @lru_cache

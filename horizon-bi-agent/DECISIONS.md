@@ -73,8 +73,11 @@ and it exercises the whole pipeline in one action.
   temporary route to eyeball live board fetches; since it had to be removed
   anyway and would only run with live credentials, it was left out. Column
   mapping and cell extraction are covered by direct unit checks instead.
-- **Model id** is read from config (`ANTHROPIC_MODEL`, default
-  `claude-sonnet-4-6`) so it can be changed without code edits.
+- **LLM provider is Groq** (OpenAI-compatible function calling), chosen for a
+  generous free tier and fast inference. The model id is read from config
+  (`GROQ_MODEL`, default `llama-3.3-70b-versatile`) so it can be changed without
+  code edits. The tool-loop is provider-shaped but small; swapping providers
+  touches only `agent.py`.
 
 ## With more time
 

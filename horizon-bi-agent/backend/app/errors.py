@@ -33,7 +33,7 @@ class MondayAuthError(MondayUnavailableError):
 
 
 class LLMError(HorizonError):
-    """The Anthropic API failed or returned an unusable response."""
+    """The Groq API failed or returned an unusable response."""
 
     code = "LLM_ERROR"
     status_code = 502

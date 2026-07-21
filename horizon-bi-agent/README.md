@@ -24,7 +24,7 @@ generate a ready-to-send Leadership Update on demand.
                  │  /api/chat  /api/status    │
                  │  /api/leadership-update    │
                  │                            │
-                 │  agent.py  ── tool loop ──▶│──▶ Anthropic API (claude-sonnet-4-6)
+                 │  agent.py  ── tool loop ──▶│──▶ Groq API (llama-3.3-70b-versatile)
                  │  cleaner.py  (resilience)  │
                  │  monday_client.py          │──▶ monday.com GraphQL v2
                  │    • cursor pagination     │      (read-only, API-token auth)
@@ -37,7 +37,7 @@ generate a ready-to-send Leadership Update on demand.
 - **`cleaner.py`** — the data-resilience layer: parses messy dates/money,
   canonicalizes categorical text, builds cross-board client keys, and emits a
   transparent quality report. **Never drops a record.**
-- **`agent.py`** — a hand-rolled Anthropic `tool_use` loop (no framework) with
+- **`agent.py`** — a hand-rolled Groq (OpenAI-compatible) tool-call loop (no framework) with
   two tools (`get_deals`, `get_work_orders`) that return cleaned data.
 
 No database: monday.com is the source of truth; the cache only smooths rate
@@ -101,8 +101,8 @@ npm run dev                     # http://localhost:5173
 | `MONDAY_API_TOKEN` | yes | monday.com personal API v2 token |
 | `MONDAY_DEALS_BOARD_ID` | yes | Board ID for Deals |
 | `MONDAY_WORK_ORDERS_BOARD_ID` | yes | Board ID for Work Orders |
-| `ANTHROPIC_API_KEY` | yes | Anthropic API key |
-| `ANTHROPIC_MODEL` | no | Defaults to `claude-sonnet-4-6` |
+| `GROQ_API_KEY` | yes | Groq API key (console.groq.com/keys) |
+| `GROQ_MODEL` | no | Defaults to `llama-3.3-70b-versatile` |
 | `ALLOWED_ORIGINS` | yes (prod) | Comma-separated CORS origins (your Vercel URL) |
 | `CACHE_TTL_SECONDS` | no | Board cache TTL; default `300` |
 
@@ -126,7 +126,7 @@ Secrets are read only from the environment — none are ever committed.
    start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check
    `/api/health`).
 3. In the service **Environment**, set: `MONDAY_API_TOKEN`,
-   `MONDAY_DEALS_BOARD_ID`, `MONDAY_WORK_ORDERS_BOARD_ID`, `ANTHROPIC_API_KEY`,
+   `MONDAY_DEALS_BOARD_ID`, `MONDAY_WORK_ORDERS_BOARD_ID`, `GROQ_API_KEY`,
    and `ALLOWED_ORIGINS` = your Vercel URL (e.g. `https://horizon.vercel.app`).
 4. Deploy, then note the service URL (e.g. `https://horizon-api.onrender.com`).
 
