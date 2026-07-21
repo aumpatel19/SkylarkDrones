@@ -73,7 +73,7 @@ limits and cold starts (see [DECISIONS.md](DECISIONS.md)).
 ### Backend (FastAPI)
 
 ```bash
-cd horizon-bi-agent/backend
+cd backend
 python -m venv .venv
 # Windows:  .venv\Scripts\activate     macOS/Linux:  source .venv/bin/activate
 pip install -r requirements.txt
@@ -85,7 +85,7 @@ pytest                          # runs the cleaner unit tests
 ### Frontend (React + Vite)
 
 ```bash
-cd horizon-bi-agent/frontend
+cd frontend
 npm install
 cp .env.example .env            # set VITE_API_BASE_URL=http://localhost:8000
 npm run dev                     # http://localhost:5173
@@ -95,7 +95,7 @@ npm run dev                     # http://localhost:5173
 
 ## Environment variables
 
-### Backend (`horizon-bi-agent/backend/.env`)
+### Backend (`backend/.env`)
 
 | Variable | Required | Description |
 |---|---|---|
@@ -107,7 +107,7 @@ npm run dev                     # http://localhost:5173
 | `ALLOWED_ORIGINS` | yes (prod) | Comma-separated CORS origins (your Vercel URL) |
 | `CACHE_TTL_SECONDS` | no | Board cache TTL; default `300` |
 
-### Frontend (`horizon-bi-agent/frontend/.env`)
+### Frontend (`frontend/.env`)
 
 | Variable | Required | Description |
 |---|---|---|
@@ -129,7 +129,7 @@ The frontend deploys as a static Vite build; the backend deploys as a Python
 
 **A1. Backend project**
 1. Vercel → **Add New → Project** → import the repo → **Root Directory** =
-   `horizon-bi-agent/backend`.
+   `backend`.
 2. Vercel auto-detects the Python function; no build command needed.
 3. **Environment Variables:** `MONDAY_API_TOKEN`, `MONDAY_DEALS_BOARD_ID`,
    `MONDAY_WORK_ORDERS_BOARD_ID`, `GROQ_API_KEY`, `GROQ_MODEL`
@@ -138,7 +138,7 @@ The frontend deploys as a static Vite build; the backend deploys as a Python
 
 **A2. Frontend project**
 1. Vercel → **Add New → Project** → import the **same** repo → **Root Directory**
-   = `horizon-bi-agent/frontend` (framework preset **Vite**).
+   = `frontend` (framework preset **Vite**).
 2. Env var `VITE_API_BASE_URL` = the backend URL from A1.
 3. Deploy → note the URL, then set `ALLOWED_ORIGINS` on the backend project to
    this URL and redeploy the backend.
@@ -150,7 +150,7 @@ The frontend deploys as a static Vite build; the backend deploys as a Python
 
 ### Option B — backend on Render, frontend on Vercel
 
-1. **Render:** New → **Web Service** → repo → root `horizon-bi-agent/backend`.
+1. **Render:** New → **Web Service** → repo → root `backend`.
    Render reads [`backend/render.yaml`](backend/render.yaml) (start
    `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health `/api/health`).
    Set the same env vars as A1. Note the URL (e.g. `https://horizon-api.onrender.com`).
