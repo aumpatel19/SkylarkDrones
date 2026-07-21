@@ -24,8 +24,10 @@ from . import cleaner, monday_client, summarizer
 logger = logging.getLogger("horizon.agent")
 
 MAX_TOOL_ROUNDS = 6
-CHAT_MAX_TOKENS = 1600
-REPORT_MAX_TOKENS = 2400
+# Output reservations kept modest: the free tier counts (input + max_tokens)
+# against an 8k/min budget, and answers/report fit comfortably in these.
+CHAT_MAX_TOKENS = 1000
+REPORT_MAX_TOKENS = 1300
 
 # OpenAI-compatible tool schema (Groq function calling).
 TOOLS = [

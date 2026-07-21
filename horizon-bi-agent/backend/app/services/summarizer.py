@@ -16,12 +16,13 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-# Caps chosen to keep each board's digest well under the free-tier per-minute
-# token budget even when both tools are called in one conversation turn.
-TOP_N = 10
-CLIENT_ROLLUP_CAP = 25
-DELAYED_CAP = 25
-NORMALIZED_CAP = 15
+# Caps chosen to keep each board's digest small: number-dense JSON tokenizes
+# heavily and the free tier allows only 8k tokens/min, so both digests plus the
+# system prompt and the model's output must all fit in one request.
+TOP_N = 6
+CLIENT_ROLLUP_CAP = 12
+DELAYED_CAP = 15
+NORMALIZED_CAP = 12
 
 # Stage/status tokens that indicate a deal/order is no longer "open".
 _CLOSED_HINTS = ("won", "lost", "dead", "closed", "done", "complete", "delivered", "cancel")
@@ -56,8 +57,8 @@ def _money_field(records: list[dict[str, Any]]) -> str | None:
 
 
 def _bucket_sum(
-    records: list[dict[str, Any]], key: str, money: str | None
-) -> dict[str, dict[str, float]]:
+    records: list[dict[str, Any]], key: str, money: str | None, fmt: bool = False
+) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, float]] = defaultdict(lambda: {"count": 0, "sum": 0.0})
     for r in records:
         k = r.get(key)
@@ -66,10 +67,13 @@ def _bucket_sum(
         out[str(k)]["count"] += 1
         if money and isinstance(r.get(money), int | float):
             out[str(k)]["sum"] += float(r[money])
-    return {
-        k: {"count": int(v["count"]), "value_cr": _cr(v["sum"]), "value_fmt": _fmt_inr(v["sum"])}
-        for k, v in out.items()
-    }
+    result: dict[str, dict[str, Any]] = {}
+    for k, v in out.items():
+        entry: dict[str, Any] = {"count": int(v["count"]), "value_cr": _cr(v["sum"])}
+        if fmt:
+            entry["value_fmt"] = _fmt_inr(v["sum"])
+        result[k] = entry
+    return result
 
 
 def _month_bucket(
@@ -171,18 +175,29 @@ def summarize_board(
     if has_status:
         digest["by_status"] = _bucket_sum(records, "status", money)
     if any("sector" in r for r in records):
-        digest["by_sector"] = _bucket_sum(records, "sector", money)
+        digest["by_sector"] = _bucket_sum(records, "sector", money, fmt=True)
         digest["win_by_sector"] = _win_by_sector(records, stage_field)
 
+    # Month buckets only for the current year keep the digest small; low date
+    # coverage (below) is what makes period filtering unreliable anyway.
     n = len(records)
+    this_year = str(date.today().year)
     if any("close_date" in r for r in records):
         dated = sum(1 for r in records if isinstance(r.get("close_date"), str))
         digest["close_date_coverage"] = f"{dated}/{n} deals have a close date"
-        digest["by_close_month"] = _month_bucket(records, "close_date", money)
+        digest["by_close_month_this_year"] = {
+            m: v
+            for m, v in _month_bucket(records, "close_date", money).items()
+            if m.startswith(this_year)
+        }
     if any("due_date" in r for r in records):
         dated = sum(1 for r in records if isinstance(r.get("due_date"), str))
         digest["due_date_coverage"] = f"{dated}/{n} work orders have a due date"
-        digest["by_due_month"] = _month_bucket(records, "due_date", money)
+        digest["by_due_month_this_year"] = {
+            m: v
+            for m, v in _month_bucket(records, "due_date", money).items()
+            if m.startswith(this_year)
+        }
 
     # Top items by monetary value.
     if money:
