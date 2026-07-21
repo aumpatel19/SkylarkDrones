@@ -22,7 +22,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
         result = await asyncio.wait_for(
             agent.run_agent(history), timeout=CHAT_TIMEOUT_SECONDS
         )
-    except asyncio.TimeoutError as exc:
+    except TimeoutError as exc:
         raise TimeoutErrorHorizon(
             "That took too long to answer. Please try a simpler question or retry."
         ) from exc

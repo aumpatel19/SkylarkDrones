@@ -5,7 +5,7 @@ render an accurate /docs page.
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -24,7 +24,7 @@ class ChatRequest(BaseModel):
 
 class ChatMeta(BaseModel):
     tools_used: list[str] = Field(default_factory=list)
-    data_as_of: Optional[str] = None
+    data_as_of: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -46,7 +46,7 @@ class LeadershipUpdateResponse(BaseModel):
 class BoardStatus(BaseModel):
     name: str
     items: int
-    last_fetched: Optional[str] = None
+    last_fetched: str | None = None
 
 
 class QualitySummary(BaseModel):

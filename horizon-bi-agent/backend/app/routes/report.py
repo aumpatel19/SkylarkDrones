@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter
 
@@ -22,12 +22,12 @@ async def leadership_update() -> LeadershipUpdateResponse:
         markdown = await asyncio.wait_for(
             agent.run_leadership_update(), timeout=REPORT_TIMEOUT_SECONDS
         )
-    except asyncio.TimeoutError as exc:
+    except TimeoutError as exc:
         raise TimeoutErrorHorizon(
             "Generating the leadership update took too long. Please retry."
         ) from exc
 
     return LeadershipUpdateResponse(
         markdown=markdown,
-        generated_at=datetime.now(timezone.utc).isoformat(),
+        generated_at=datetime.now(UTC).isoformat(),
     )

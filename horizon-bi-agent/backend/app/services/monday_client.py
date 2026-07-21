@@ -20,8 +20,8 @@ import json
 import logging
 import re
 import time
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 from rapidfuzz import fuzz
@@ -128,7 +128,7 @@ def map_columns_to_roles(columns: list[dict[str, Any]]) -> dict[str, str]:
     return assigned  # snake_title -> role
 
 
-def _extract_cell(cv: dict[str, Any]) -> Optional[Any]:
+def _extract_cell(cv: dict[str, Any]) -> Any | None:
     """Prefer the human-rendered text; fall back to parsed value JSON."""
     text = cv.get("text")
     if text is not None and str(text).strip() != "":
@@ -147,7 +147,7 @@ def _extract_cell(cv: dict[str, Any]) -> Optional[Any]:
             if parsed.get(key):
                 return parsed[key]
         return None
-    if isinstance(parsed, (str, int, float)):
+    if isinstance(parsed, str | int | float):
         return parsed
     return None
 
@@ -203,10 +203,10 @@ async def fetch_board(board_id: str) -> tuple[list[dict[str, Any]], str]:
     board_name = "Board"
     title_by_col_id: dict[str, str] = {}
     role_by_snake: dict[str, str] = {}
-    cursor: Optional[str] = None
+    cursor: str | None = None
     first_page = True
 
-    last_error: Optional[Exception] = None
+    last_error: Exception | None = None
     for attempt in range(2):  # one retry with backoff
         try:
             async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
@@ -238,7 +238,7 @@ async def fetch_board(board_id: str) -> tuple[list[dict[str, Any]], str]:
                     if not cursor:
                         break
             return records, board_name
-        except (MondayAuthError,) as exc:
+        except MondayAuthError as exc:
             raise exc  # never retry auth failures
         except (httpx.HTTPError, MondayUnavailableError) as exc:
             last_error = exc
@@ -263,7 +263,7 @@ async def fetch_board_cached(
         return cached[1], cached[3]
 
     records, board_name = await fetch_board(board_id)
-    fetched_iso = datetime.now(timezone.utc).isoformat()
+    fetched_iso = datetime.now(UTC).isoformat()
     _cache[board_id] = (now, records, board_name, fetched_iso)
     return records, fetched_iso
 
