@@ -10,7 +10,7 @@ from ..models.schemas import ChatMeta, ChatRequest, ChatResponse
 
 router = APIRouter()
 
-CHAT_TIMEOUT_SECONDS = 60
+CHAT_TIMEOUT_SECONDS = 55  # stay under Vercel's 60s function cap
 
 
 @router.post("/chat", response_model=ChatResponse)

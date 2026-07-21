@@ -11,7 +11,7 @@ from ..models.schemas import LeadershipUpdateResponse
 
 router = APIRouter()
 
-REPORT_TIMEOUT_SECONDS = 90
+REPORT_TIMEOUT_SECONDS = 55  # stay under Vercel's 60s function cap
 
 
 @router.post("/leadership-update", response_model=LeadershipUpdateResponse)

@@ -83,9 +83,18 @@ and it exercises the whole pipeline in one action.
   mapping and cell extraction are covered by direct unit checks instead.
 - **LLM provider is Groq** (OpenAI-compatible function calling), chosen for a
   generous free tier and fast inference. The model id is read from config
-  (`GROQ_MODEL`, default `llama-3.3-70b-versatile`) so it can be changed without
+  (`GROQ_MODEL`, default `openai/gpt-oss-120b`) so it can be changed without
   code edits. The tool-loop is provider-shaped but small; swapping providers
   touches only `agent.py`.
+- **`pandas` dropped from the stack.** It was in the brief's locked list but is
+  genuinely unused — cleaning uses `python-dateutil`, `rapidfuzz`, and the
+  stdlib. Removing it keeps the serverless bundle small enough to run the backend
+  as a Vercel Python function.
+- **Deployable fully on Vercel.** The backend ships a Vercel serverless entry
+  (`backend/api/index.py` + `backend/vercel.json`) so frontend (static) and
+  backend (function) can both run on Vercel; Render remains an option via
+  `render.yaml`. The same FastAPI `app` runs unchanged in local uvicorn, Render,
+  and Vercel. Route timeouts are 55s to stay under Vercel's 60s function cap.
 
 ## With more time
 

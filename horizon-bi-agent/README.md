@@ -119,31 +119,46 @@ Secrets are read only from the environment — none are ever committed.
 
 ## Deploy
 
-### Backend → Render
+Two options — pick one. Both start by pushing this repo to GitHub.
 
-1. Push this repo to GitHub.
-2. Render → **New** → **Web Service** → connect the repo. Render reads
-   [`backend/render.yaml`](backend/render.yaml) (root dir `horizon-bi-agent/backend`,
-   start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check
-   `/api/health`).
-3. In the service **Environment**, set: `MONDAY_API_TOKEN`,
-   `MONDAY_DEALS_BOARD_ID`, `MONDAY_WORK_ORDERS_BOARD_ID`, `GROQ_API_KEY`,
-   and `ALLOWED_ORIGINS` = your Vercel URL (e.g. `https://horizon.vercel.app`).
-4. Deploy, then note the service URL (e.g. `https://horizon-api.onrender.com`).
+### Option A — everything on Vercel (two projects, one account)
 
-> **Render free tier cold-starts (~30s)** after idle. The frontend uses a **65s
-> fetch timeout**, so the first request after a nap waits rather than failing;
-> the telemetry bar shows OFFLINE only if the call genuinely errors.
+The frontend deploys as a static Vite build; the backend deploys as a Python
+**serverless function** ([`backend/api/index.py`](backend/api/index.py) +
+[`backend/vercel.json`](backend/vercel.json) rewrite all routes to the ASGI app).
 
-### Frontend → Vercel
+**A1. Backend project**
+1. Vercel → **Add New → Project** → import the repo → **Root Directory** =
+   `horizon-bi-agent/backend`.
+2. Vercel auto-detects the Python function; no build command needed.
+3. **Environment Variables:** `MONDAY_API_TOKEN`, `MONDAY_DEALS_BOARD_ID`,
+   `MONDAY_WORK_ORDERS_BOARD_ID`, `GROQ_API_KEY`, `GROQ_MODEL`
+   (`openai/gpt-oss-120b`), and `ALLOWED_ORIGINS` (fill in A2's URL after).
+4. Deploy → note the URL, e.g. `https://horizon-api.vercel.app`.
 
-1. Vercel → **New Project** → import the repo → set **Root Directory** to
-   `horizon-bi-agent/frontend`.
-2. Framework preset: **Vite**. Build `npm run build`, output `dist`.
-   [`vercel.json`](frontend/vercel.json) handles SPA rewrites.
-3. Set env var `VITE_API_BASE_URL` = your Render URL (from the step above).
-4. Deploy. Then, back on Render, make sure `ALLOWED_ORIGINS` includes the final
-   Vercel URL and redeploy the backend if you changed it.
+**A2. Frontend project**
+1. Vercel → **Add New → Project** → import the **same** repo → **Root Directory**
+   = `horizon-bi-agent/frontend` (framework preset **Vite**).
+2. Env var `VITE_API_BASE_URL` = the backend URL from A1.
+3. Deploy → note the URL, then set `ALLOWED_ORIGINS` on the backend project to
+   this URL and redeploy the backend.
+
+> **Vercel notes:** serverless functions on the Hobby (free) plan hard-cap at
+> **60s** — the app's own timeouts are 55s so it returns a friendly error first.
+> The in-process cache is per warm instance (it resets on cold starts, which
+> just means an occasional extra monday.com fetch — it degrades gracefully).
+
+### Option B — backend on Render, frontend on Vercel
+
+1. **Render:** New → **Web Service** → repo → root `horizon-bi-agent/backend`.
+   Render reads [`backend/render.yaml`](backend/render.yaml) (start
+   `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health `/api/health`).
+   Set the same env vars as A1. Note the URL (e.g. `https://horizon-api.onrender.com`).
+2. **Vercel:** as in A2, with `VITE_API_BASE_URL` = the Render URL.
+3. Set `ALLOWED_ORIGINS` on Render to the Vercel URL and redeploy.
+
+> **Render free tier cold-starts (~30s)** after idle. The frontend's 65s fetch
+> timeout waits rather than failing; telemetry shows OFFLINE only on a real error.
 
 ---
 
