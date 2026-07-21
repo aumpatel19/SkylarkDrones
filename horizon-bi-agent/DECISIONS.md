@@ -1,0 +1,87 @@
+# DECISIONS.md — Horizon BI Agent
+
+A short log of the choices made while building Horizon, and why. Where the PRD
+left a detail unspecified, the simplest production-quality option was taken and
+recorded here.
+
+## Assumptions
+
+- **Calendar periods.** "This quarter" = the current *calendar* quarter (e.g.
+  Q3 2026 = Jul 1 – Sep 30); "this month" = the current calendar month. No
+  fiscal-year offset is assumed. The agent always states the exact date range it
+  filtered on.
+- **"Revenue".** Interpreted as **closed-won deal value** unless the user
+  explicitly asks about invoiced/billed work-order amounts. The agent states
+  this assumption rather than silently guessing when the word is ambiguous.
+- **Currency.** Amounts are assumed **INR** by default and formatted with Indian
+  conventions (₹, lakh/crore) when the data looks like INR; the money parser
+  understands `k`, `L`/`lakh`, `Cr`/`crore`, `M`, `₹`, `$`, `Rs.`, `INR`, and
+  Indian digit grouping.
+- **Cross-board join key.** Client name is the join key between Deals and Work
+  Orders. Names are reduced to a `client_key` (lowercased, punctuation-stripped)
+  and fuzzy-linked at **≥ 92** similarity so minor variants/typos still join.
+- **Column mapping.** Column titles are **never hardcoded**. Columns are
+  discovered from the board schema and mapped to canonical roles
+  (`value`, `amount`, `close_date`, `sector`, `stage`, `client`, `status`,
+  `start_date`, `due_date`, `owner`) via case-insensitive fuzzy matching
+  (rapidfuzz, ≥ 85) against a small synonym table. Unmapped columns are kept as
+  extra fields and logged.
+- **Text canonicalization.** Sector / stage / status values are trimmed,
+  whitespace-collapsed, title-cased, then fuzzy-merged (≥ 88) to canonical
+  values; every non-trivial merge (e.g. `enery → Energy`) is recorded in the
+  quality report.
+
+## Trade-offs
+
+- **FastAPI + React over Streamlit.** The role is full-stack, so a real API +
+  SPA surface (typed contracts, CORS, error envelope, component system) better
+  demonstrates the relevant skills than a single-file Streamlit app.
+- **GraphQL API over MCP.** Direct GraphQL is trivially hostable, debuggable,
+  and lets us own pagination explicitly (`items_page` cursor loop). MCP would
+  add a moving part with no benefit for a two-board, read-only workload.
+- **No database — monday.com is the source of truth.** A 5-minute in-process
+  TTL cache balances freshness against monday.com rate limits and Render cold
+  starts. The cost is that horizontal scaling would give each instance its own
+  cache; documented as a scaling path rather than solved prematurely.
+- **In-context analysis over a code-execution sandbox.** The datasets are small
+  (tens–low-hundreds of rows), so returning cleaned records to the model and
+  letting it compute is reliable and far simpler than a sandbox. For large
+  boards the path forward is GraphQL `query_params` pushdown filtering plus a
+  code tool (noted below).
+- **Hand-rolled tool loop, no agent framework.** A ~6-round `tool_use` loop is
+  small enough to read line-by-line and keeps control over error handling and
+  the data-honesty rules — exactly what the interview walkthrough needs.
+- **Cleaning never drops records.** Missing/invalid fields become `None` and are
+  counted; nothing is silently discarded, so totals stay honest and caveats are
+  surfaced from the quality report.
+
+## Leadership Updates — interpretation
+
+The PRD's "help prepare data for leadership updates" was interpreted as **a
+one-click, ready-to-send weekly exec summary generated from live data**. It is
+built as a fixed prompt routed through the same agent (so it reuses the tools,
+cleaning, and cross-board synthesis) and returns markdown with fixed sections
+(Executive Summary · Sales Pipeline · Delivery & Operations · Sector Highlights ·
+Risks & Watch Items · Data Caveats). It is the artifact a founder actually needs,
+and it exercises the whole pipeline in one action.
+
+## Notes / deviations
+
+- **Local Python is 3.13; deploy target is 3.11.** `render.yaml` pins
+  `PYTHON_VERSION=3.11.9`. No 3.11-only or 3.13-only APIs are used.
+- **Debug route from the build plan was omitted.** The plan suggested a
+  temporary route to eyeball live board fetches; since it had to be removed
+  anyway and would only run with live credentials, it was left out. Column
+  mapping and cell extraction are covered by direct unit checks instead.
+- **Model id** is read from config (`ANTHROPIC_MODEL`, default
+  `claude-sonnet-4-6`) so it can be changed without code edits.
+
+## With more time
+
+- Inline charts in answers (Recharts) and streaming responses.
+- A response-eval suite over a fixed question set to guard against regressions.
+- Semantic caching of repeated questions.
+- Scheduled email digest of the leadership update.
+- GraphQL `query_params` pushdown filtering for large boards + a code-execution
+  tool for heavy aggregation.
+- Auth in front of the app for multi-tenant use.
